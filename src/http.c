@@ -202,17 +202,39 @@ http_get(http_t *conn, char *lurl)
 void
 http_addheader(http_t *conn, const char *format, ...)
 {
-	char s[MAX_STRING];
 	va_list params;
+	va_list copy;
+	char *s;
+	int header_length;
+	size_t buffer_size;
 
 	va_start(params, format);
-	vsnprintf(s, sizeof(s) - 3, format, params);
-	strlcat(s, "\r\n", sizeof(s));
+	va_copy(copy, params);
+	header_length = vsnprintf(NULL, 0, format, copy);
+	va_end(copy);
+	if (header_length < 0) {
+		va_end(params);
+		fprintf(stderr, "Unable to build HTTP header\n");
+		return;
+	}
+
+	buffer_size = (size_t)header_length + 3; /* +CRLF +NUL */
+	s = malloc(buffer_size);
+	if (!s) {
+		va_end(params);
+		fprintf(stderr, "Out of memory\n");
+		return;
+	}
+
+	vsnprintf(s, buffer_size - 2, format, params);
+	strlcat(s, "\r\n", buffer_size);
 	va_end(params);
 
 	if (abuf_strcat(conn->request, s) < 0) {
 		fprintf(stderr, "Out of memory\n");
 	}
+
+	free(s);
 }
 
 int
